@@ -1,10 +1,12 @@
 // ==UserScript==
 // @name         Auto Login & OTP
 // @namespace    https://github.com/pcider
-// @version      2026-05-22
+// @version      2026-11-27
 // @description  try to take over the world! :3
 // @author       cider
 // @match        https://ease.sutd.edu.sg/*
+// @match        https://edimension.sutd.edu.sg/
+// @match        https://edimension.sutd.edu.sg/?new_loc=%2Fultra%2Fstream
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=edu.sg
 // @grant        none
 // ==/UserScript==
@@ -22,14 +24,18 @@ const TOTP_SECRET = '';
 // set to true if you want the script to click the button 4 u
 const AUTO_SUBMIT = true;
 
-const MAX_TRIES = 21; // try for 21 times with 500ms intervals before giving up.
-const TIME_INTERVAL = 500; // 500ms
+const MAX_TRIES = 21; // try for 21 times with 350ms time_intervals before giving up.
+const TIME_INTERVAL = 350; 
 
 const USERNAME_FIELD_SELECTOR = "input[autocomplete='username']";
 const PASSWORD_FIELD_SELECTOR = "input[type='password']";
 const SUBMIT_BUTTON_SELECTOR = "input[type='submit']";
 const TOTP_FIELD_SELECTOR = "input[name='credentials.passcode']";
 const ERROR_ICON_SELECTOR = ".error-16";
+
+const EDIMENSION_EASE_BTN_SELECTOR = "div.btn[title='SUTD EASE ID']";
+
+const GOOGLE_AUTH_SELECTOR = "a[aria-label='Select Google Authenticator.']";
 
 window.jsOTP = null;
 
@@ -39,65 +45,96 @@ const updateInput = input => {
 };
 
 const main = (() => {
-let tries = 0;
+    let tries = 0;
 
-const interval = setInterval(() => {
-    'use strict';
-    if (tries >= MAX_TRIES) {
-        console.log(`maxTries ${tries} reached. giving up.`)
-        clearInterval(interval);
-        return;
-    }
-    console.log('meow', tries++);
-    const sel = document.querySelector.bind(document);
-    const loginInput = sel(USERNAME_FIELD_SELECTOR);
-    const pwInput = sel(PASSWORD_FIELD_SELECTOR);
-    const submitBtn = sel(SUBMIT_BUTTON_SELECTOR);
+    const interval = setInterval(() => {
+        'use strict';
+        if (tries >= MAX_TRIES) {
+            console.log(`maxTries ${tries} reached. giving up.`)
+            clearInterval(interval);
+            return;
+        }
+        console.log('meow', tries++);
+        const sel = document.querySelector.bind(document);
+        const loginInput = sel(USERNAME_FIELD_SELECTOR);
+        const pwInput = sel(PASSWORD_FIELD_SELECTOR);
+        const submitBtn = sel(SUBMIT_BUTTON_SELECTOR);
 
-    const totpInput = sel(TOTP_FIELD_SELECTOR);
-    const errorIcon = sel(ERROR_ICON_SELECTOR);
-    const errorTextBox = errorIcon && errorIcon.parentNode.children[1];
+        const totpInput = sel(TOTP_FIELD_SELECTOR);
+        const errorIcon = sel(ERROR_ICON_SELECTOR);
+        const errorTextBox = errorIcon && errorIcon.parentNode.children[1];
 
-    const isLoginPage = loginInput && pwInput && submitBtn;
-    const isOTPPage = totpInput && !pwInput && submitBtn;
-    const isPwOnlyPage = pwInput && submitBtn;
-    const isError = !!errorIcon;
+        const isEdimensionEaseBtn = window.location.hostname === 'edimension.sutd.edu.sg' && sel(EDIMENSION_EASE_BTN_SELECTOR);
+        const isAuthOptionsPage = sel(GOOGLE_AUTH_SELECTOR);
+        const isLoginPage = loginInput && pwInput && submitBtn;
+        const isOTPPage = totpInput && !pwInput && submitBtn;
+      	console.log('otp', totpInput, !pwInput, submitBtn)
+        const isPwOnlyPage = pwInput && submitBtn;
+        const isError = !!errorIcon;
 
-    if (isError) {
-        errorTextBox.innerText += '\n.\n[Auto Login & OTP] error detected... bailing out'
-        clearInterval(interval);
-    } else if (isLoginPage) {
-        if (USERNAME) loginInput.value = USERNAME;
-        if (PASSWORD) pwInput.value = PASSWORD;
-        if (AUTO_SUBMIT && loginInput.value != '' && pwInput.value != '') {
-            updateInput(loginInput);
-            updateInput(pwInput);
-            submitBtn.click();
+        if (isError) {
+            errorTextBox.innerText += '\n.\n[Auto Login & OTP] error detected... bailing out'
+            clearInterval(interval);
+        } else if (isEdimensionEaseBtn) {
+            if (AUTO_SUBMIT) {
+                console.log("Edimension detected, clicking SUTD EASE ID...");
+
+                isEdimensionEaseBtn.click();
+            } else {
+                console.log("waiting to click SUTD EASE ID...");
+            }
+        } else if (isAuthOptionsPage) {
+            if (AUTO_SUBMIT) {
+                try {
+                    console.log("Auth Options page detected, clicking authenticator..");
+                    isAuthOptionsPage.click();
+                } catch (error) {
+                    console.log("Error clicking authenticator:", error);
+                }
+
+            } else {
+                console.log("waiting to click Google Authenticator...");
+            }
+        } else if (isLoginPage) {
+            console.log("Login Page detected");
+            if (USERNAME) loginInput.value = USERNAME;
+            if (PASSWORD) pwInput.value = PASSWORD;
+            if (AUTO_SUBMIT && loginInput.value != '' && pwInput.value != '') {
+                updateInput(loginInput);
+                updateInput(pwInput);
+                submitBtn.click();
+            } else {
+                console.log("waiting for username & password...");
+            }
+        } else if (isPwOnlyPage) {
+            console.log("Password Page detected");
+            if (PASSWORD) pwInput.value = PASSWORD;
+
+            if (AUTO_SUBMIT && pwInput.value != '') {
+                updateInput(pwInput);
+                submitBtn.click();
+            }
+        } else if (isOTPPage) {
+            console.log("OTP Page detected");
+            if (TOTP_SECRET) totpInput.value = new window.jsOTP.totp().getOtp(TOTP_SECRET);
+            if (AUTO_SUBMIT && totpInput.value != '') {
+                try {
+                    console.log("entering otp...");
+                updateInput(totpInput);
+                submitBtn.click();
+                } catch (error) {
+                    console.log("Error entering otp:", error);
+                }
+            } else {
+                console.log("waiting for TOTP...");
+            }
         } else {
-            console.log("waiting for username & password...");
+            console.log("waiting for inputs... ")
+            console.log('loginInput', loginInput);
+            console.log('pwInput', pwInput);
+            console.log('submitBtn', submitBtn);
         }
-    } else if (isPwOnlyPage) {
-        if (PASSWORD) pwInput.value = PASSWORD;
-
-        if (AUTO_SUBMIT && pwInput.value != '') {
-            updateInput(pwInput);
-            submitBtn.click();
-        }
-    } else if (isOTPPage) {
-        if (TOTP_SECRET) totpInput.value = new window.jsOTP.totp().getOtp(TOTP_SECRET);
-        if (AUTO_SUBMIT && totpInput.value != '') {
-            updateInput(totpInput);
-            submitBtn.click();
-        } else {
-            console.log("waiting for TOTP...");
-        }
-    } else {
-        console.log("waiting for inputs... ")
-        console.log('loginInput', loginInput);
-        console.log('pwInput', pwInput);
-        console.log('submitBtn', submitBtn);
-    }
-}, TIME_INTERVAL);
+    }, TIME_INTERVAL);
 });
 
 // https://github.com/jiangts/JS-OTP/blob/master/dist/jsOTP-es5.min.js
